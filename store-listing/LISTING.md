@@ -5,8 +5,8 @@
 - **Name**: `CleanTable — Web Table & JSON to CSV / Markdown / Excel / SQL`
 - **Short Name (<=45 chars)**: `CleanTable — Table & JSON Exporter`
 - **Category**: Productivity / Developer Tools
-- **Homepage URL**: `https://github.com/wuzhu2026/cleantable-extension`
-- **Privacy Policy URL**: `https://github.com/wuzhu2026/cleantable-extension/blob/main/PRIVACY.md`
+- **Homepage URL**: `https://wuzhu2026.github.io/cleantable/`
+- **Privacy Policy URL**: `https://wuzhu2026.github.io/cleantable/privacy.html`
 - **Support URL**: `https://github.com/wuzhu2026/cleantable-extension/issues`
 - **Package File**: `dist/cleantable-mv3.zip` (Manifest V3, zero third-party runtime dependencies, ~36 KB)
 
