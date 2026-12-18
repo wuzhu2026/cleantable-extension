@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>CleanTable fixture</title>
+<style>table{border-collapse:collapse;margin:24px}td,th,[role=row]{padding:8px;border:1px solid #abc}.quiet{display:none}</style>
+<table><caption>财报 &amp; 收入</caption>
+<thead><tr><th rowspan="2">部门</th><th colspan="2">收入</th><th rowspan="2">总额</th></tr>
+<tr><th>一季度</th><th>二季度</th></tr></thead>
+<tbody><tr><td rowspan="2">研发<span class="quiet">排序</span></td><td>15</td><td>20</td><td>35</td></tr>
+<tr><td colspan="2">调整</td><td>12.50</td></tr></tbody></table>
+<div role="grid" aria-label="库存"><div role="row"><div role="columnheader">产品</div><div role="columnheader">数量</div></div>
+<div role="row"><div role="gridcell">齿轮</div><div role="cell">42</div></div></div>
+<table aria-label="PII"><tr><th>手机</th><th>邮箱</th><th>身份证</th><th>卡号</th><th>令牌</th></tr>
+<tr><td>13812341234</td><td>alice@example.com</td><td>110101199001011234</td><td>6222021234567890123</td><td>ghp_fixture0123</td></tr></table>
+<div class="ant-table-container"><div class="ant-table-header"><table><thead><tr><th>订单号</th></tr></thead></table></div>
+<div class="ant-table-body"><table><tr><td>001234567890123</td></tr></table></div></div>
+<table hidden><tr><td>不可见</td></tr></table></html>

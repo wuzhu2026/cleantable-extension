@@ -1,0 +1,5 @@
+dist/
+*.pem
+*.key
+*.p8
+.DS_Store
