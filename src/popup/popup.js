@@ -80,8 +80,11 @@ function preview() {
 function renderList() {
   const list=$('#list');
   list.replaceChildren();
-  tables.forEach((tab,i)=>{
-    tab.checked=i===0;
+  const primary=tables.reduce((best,tab)=>
+    (!best || tab.rows.length*tab.headers.length > best.rows.length*best.headers.length) ? tab : best, null);
+  current=primary;
+  tables.forEach(tab=>{
+    tab.checked=tab===primary;
     tab.pii=scanPiiColumns(tab.headers,tab.rows);
     const item=element('div'), label=element('label'), input=element('input');
     item.className='item';

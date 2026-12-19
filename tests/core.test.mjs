@@ -242,3 +242,33 @@ test('popup scans, copies, combines, gates Pro, activates and exports masked dat
   assert.equal(downloads[1][0],'CleanTable.xlsx');
   assert.ok(downloads[1][1].includes('xl/worksheets/sheet2.xml'));
 });
+
+test('Shadow DOM traversal, sr-only/noscript/svg filtering and form controls',()=>{
+  const shadowTable={id:'inside-shadow',rows:[row(cell('SCol')),row(cell('SVal'))]};
+  const hiddenHost={style:{display:'none'}};
+  const hiddenShadowTable={id:'hidden-shadow',parentNode:{host:hiddenHost},rows:[row(cell('X'))]};
+  const hostVisible={shadowRoot:{querySelectorAll:sel=>sel==='*'?[]:[shadowTable]}};
+  const hostHidden={...hiddenHost,shadowRoot:{querySelectorAll:sel=>sel==='*'?[]:[hiddenShadowTable]}};
+  const root={querySelectorAll:sel=>sel==='*'?[hostVisible,hostHidden]:[]};
+  const found=extractTables(root);
+  assert.equal(found.length,1);
+  assert.equal(found[0].title,'inside-shadow');
+  assert.deepEqual(found[0].rows,[['SVal']]);
+
+  const srSpan={nodeType:1,tagName:'SPAN',style:{clip:'rect(0px, 0px, 0px, 0px)'},childNodes:[{nodeType:3,nodeValue:'Sort'}]};
+  const svgIcon={nodeType:1,tagName:'SVG',childNodes:[{nodeType:1,tagName:'TITLE',childNodes:[{nodeType:3,nodeValue:'Icon'}]}]};
+  const noscript={nodeType:1,tagName:'NOSCRIPT',childNodes:[{nodeType:3,nodeValue:'No JS'}]};
+  const inpText={nodeType:1,tagName:'INPUT',type:'text',value:'42.5'};
+  const inpHidden={nodeType:1,tagName:'INPUT',type:'hidden',value:'secret'};
+  const inpCheck={nodeType:1,tagName:'INPUT',type:'checkbox',checked:true};
+  const sel={nodeType:1,tagName:'SELECT',selectedOptions:[{textContent:'High'}],
+    childNodes:[{nodeType:1,tagName:'OPTION',childNodes:[{nodeType:3,nodeValue:'Low'}]}]};
+  const srOnlyHeader={childNodes:[{nodeType:1,tagName:'SPAN',style:{clip:'rect(0px, 0px, 0px, 0px)'},childNodes:[{nodeType:3,nodeValue:'Last commit'}]}]};
+  const tricky={rows:[
+    row({childNodes:[{nodeType:3,nodeValue:'Metric'},srSpan,svgIcon]},srOnlyHeader,cell('Editable')),
+    row({childNodes:[{nodeType:3,nodeValue:'Revenue'},noscript]},cell('feat'),{childNodes:[inpText,inpHidden,inpCheck,sel]})
+  ]};
+  const [clean]=extractTables(mock(tricky));
+  assert.deepEqual(clean.headers,['Metric','Last commit','Editable']);
+  assert.deepEqual(clean.rows,[['Revenue','feat','42.5 ✓ High']]);
+});

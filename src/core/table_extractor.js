@@ -1,14 +1,38 @@
 // Kept self-contained so scripting.executeScript can serialize this function.
 export function extractTables(root = document, targets = globalThis.__ctTargets ?? []) {
   const selector = 'table,[role="table"],[role="grid"],[role="treegrid"]';
-  const all = (el, sel) => Array.from(el.querySelectorAll(sel));
+  const all = (el, sel, deep = false) => {
+    const out = [];
+    const seen = deep ? new Set() : null;
+    const walk = node => {
+      if (!node?.querySelectorAll) return;
+      for (const hit of node.querySelectorAll(sel)) {
+        if (!seen) out.push(hit);
+        else if (!seen.has(hit)) { seen.add(hit); out.push(hit); }
+      }
+      if (deep) {
+        for (const child of node.querySelectorAll('*')) {
+          if (child?.shadowRoot) walk(child.shadowRoot);
+        }
+      }
+    };
+    walk(el);
+    return out;
+  };
   const attr = (el, key) => el.getAttribute?.(key);
   const clean = str => (str ?? '').replace(/\s+/g, ' ').trim();
   const visibility = new WeakMap();
+  const isSrOnly = style => {
+    if (!style) return false;
+    if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)' ||
+        style.clipPath === 'inset(50%)') return true;
+    if (style.overflow === 'hidden' && parseFloat(style.width) <= 1 && parseFloat(style.height) <= 1) return true;
+    return false;
+  };
   const visible = el => {
     const path = [];
     let shown = true;
-    for (let n = el; n && n.nodeType !== 9; n = n.parentElement) {
+    for (let n = el; n && n.nodeType !== 9; n = n.parentElement || n.parentNode?.host) {
       if (visibility.has(n)) { shown=visibility.get(n); break; }
       path.push(n);
       const style = n.ownerDocument?.defaultView?.getComputedStyle(n) ?? n.style;
@@ -18,16 +42,30 @@ export function extractTables(root = document, targets = globalThis.__ctTargets 
     for (const node of path) visibility.set(node,shown);
     return shown;
   };
-  function content(el) {
+  function content(el, skipSr = true) {
     if (!el.childNodes) return el.textContent ?? el.innerText ?? '';
     return Array.from(el.childNodes, n => {
       if (n.nodeType === 3) return n.nodeValue;
-      if (n.nodeType !== 1 || !visible(n) || /^(SCRIPT|STYLE|TABLE)$/.test(n.tagName)) return '';
-      if (n.tagName === 'BR') return ' ';
-      return /^(DIV|P|LI)$/.test(n.tagName) ? ' '+content(n)+' ' : content(n);
+      const tag = n.tagName?.toUpperCase();
+      if (n.nodeType !== 1 || !visible(n) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|TABLE)$/.test(tag)) return '';
+      if (skipSr && isSrOnly(n.ownerDocument?.defaultView?.getComputedStyle(n) ?? n.style)) return '';
+      if (tag === 'BR') return ' ';
+      if (tag === 'INPUT') {
+        const type = (n.type ?? '').toLowerCase();
+        if (type === 'hidden') return '';
+        if (type === 'checkbox' || type === 'radio') return n.checked ? ' ✓ ' : '';
+        return n.value ? ' '+n.value+' ' : '';
+      }
+      if (tag === 'TEXTAREA') return n.value ? ' '+n.value+' ' : '';
+      if (tag === 'SELECT') {
+        const opts = n.selectedOptions ? Array.from(n.selectedOptions, o => o.textContent?.trim() ?? '').filter(Boolean) : [];
+        const val = opts.length ? opts.join(', ') : (n.value ?? '');
+        return val ? ' '+val+' ' : '';
+      }
+      return /^(DIV|P|LI)$/.test(tag) ? ' '+content(n, skipSr)+' ' : content(n, skipSr);
     }).join('');
   }
-  const tables = all(root, selector).filter(visible);
+  const tables = all(root, selector, true).filter(visible);
   const pairs = new Map(), used = new Set();
   for (const head of tables) {
     const wrapper = head.closest?.('.ant-table-header,.el-table__header-wrapper');
@@ -76,7 +114,7 @@ export function extractTables(root = document, targets = globalThis.__ctTargets 
         h = Math.min(lines.length-r,Math.max(1,h || 1));
         while (grid[r].slice(c,c+w).some(value=>value !== undefined)) c++;
         for (let i=r;i<r+h;i++) for (let j=c;j<c+w;j++) grid[i][j]='';
-        grid[r][c] = clean(content(cell));
+        grid[r][c] = clean(content(cell, true)) || clean(content(cell, false));
         if (w*h > 1) merges.push({r1:r,c1:c,r2:r+h-1,c2:c+w-1});
         c += w;
         width = Math.max(width,c);
