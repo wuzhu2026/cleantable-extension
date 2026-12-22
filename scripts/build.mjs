@@ -26,6 +26,15 @@ function collect(path) {
 }
 for (const path of ['manifest.json','icons','_locales','src']) collect(path);
 const manifest=JSON.parse(files[0][1]);
+const firefox=process.argv.includes('--firefox');
+if (firefox) {
+  manifest.browser_specific_settings={gecko:{
+    id:'cleantable@wuzhu.dev',
+    strict_min_version:'140.0',
+    data_collection_permissions:{required:['none']}
+  }};
+  files[0][1]=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
+}
 const allowed=['activeTab','scripting','storage','downloads'];
 if (manifest.manifest_version!==3 || manifest.permissions?.length!==allowed.length ||
     !allowed.every(p=>manifest.permissions.includes(p)) ||
@@ -36,5 +45,6 @@ for (const path of [manifest.action.default_popup,...[16,32,48,128].map(n=>manif
   if (!files.some(([file])=>file===path)) throw Error('Missing '+path);
 const zip=zipStore(files);
 mkdirSync('dist',{recursive:true});
-writeFileSync('dist/cleantable-mv3.zip',zip);
-console.log('MV3 audit: 0 violations,',files.length,'files,',zip.length,'bytes -> dist/cleantable-mv3.zip');
+const output=firefox ? 'dist/cleantable-firefox.zip' : 'dist/cleantable-mv3.zip';
+writeFileSync(output,zip);
+console.log('MV3 audit: 0 violations,',files.length,'files,',zip.length,'bytes ->',output);

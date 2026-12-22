@@ -30,3 +30,12 @@ jobs:
           unzip -t "$archive"
           unzip -p "$archive" manifest.json | jq -e '.version == "1.0.1"'
           cmp "$archive" "$RUNNER_TEMP/release.zip"
+      - name: Rebuild and verify Firefox archive
+        run: |
+          archive=dist/cleantable-firefox.zip
+          mv "$archive" "$RUNNER_TEMP/firefox.zip"
+          npm run build -- --firefox
+          test -s "$archive"
+          unzip -t "$archive"
+          unzip -p "$archive" manifest.json | jq -e '.version == "1.0.1"'
+          cmp "$archive" "$RUNNER_TEMP/firefox.zip"

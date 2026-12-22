@@ -5,6 +5,21 @@ import { toCsv, toSql, toMarkdown } from '../core/exporters.js';
 import { writeXlsx } from '../core/xlsx_writer.js';
 import { verifyLicenseKey } from '../core/license.js';
 
+const api = globalThis.browser ?? globalThis.chrome;
+
+// browser.* takes no callback. Chrome may deliver the result either way.
+async function call(receiver, method, arg) {
+  if (globalThis.browser) return receiver[method](arg);
+  return new Promise((resolve,reject)=>{
+    const result=receiver[method](arg,value=>{
+      const error=api.runtime?.lastError;
+      if (error) reject(new Error(error.message));
+      else resolve(value);
+    });
+    result?.then(resolve,reject);
+  });
+}
+
 const $ = selector=>document.querySelector(selector);
 const zh = navigator.language.startsWith('zh');
 document.documentElement.lang = zh ? 'zh-CN':'en';
@@ -44,7 +59,12 @@ $('form').onsubmit=async event=>{
     $('#feedback').textContent=t('Invalid key. Check the complete code.','激活码无效，请检查是否完整。');
     return;
   }
-  await chrome.storage.local.set({key});
+  try {
+    await call(api.storage.local,'set',{key});
+  } catch {
+    $('#feedback').textContent=t('Could not save key. Try again.','激活码保存失败，请重试。');
+    return;
+  }
   activate();
 };
 function highlight(id) {
@@ -117,10 +137,12 @@ async function scan() {
   state(t('Scanning…','扫描中…'));
   try {
     port?.disconnect();
-    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    const [tab]=await call(api.tabs,'query',{active:true,currentWindow:true});
     const target={tabId:tab.id};
-    const [raw]=await chrome.scripting.executeScript({target,files:['src/content/scanner.js']});
-    const [found]=await chrome.scripting.executeScript({target,func:extractTables});
+    const [raw]=await call(api.scripting,'executeScript',{target,files:['src/content/scanner.js']});
+    if (raw.error) throw raw.error;
+    const [found]=await call(api.scripting,'executeScript',{target,func:extractTables});
+    if (found.error) throw found.error;
     tables=found.result;
     if (raw.result) {
       try {
@@ -128,7 +150,7 @@ async function scan() {
         if (data.headers.length) tables.push({...data,id:'json'});
       } catch { /* A plain text response can also use pre. */ }
     }
-    port=chrome.tabs.connect(tab.id,{name:'cleantable'});
+    port=api.tabs.connect(tab.id,{name:'cleantable'});
     state(tables.length ? t('Sources · ','数据源 · ')+tables.length : words.empty);
     $('main').hidden=!tables.length;
     renderList();
@@ -192,11 +214,13 @@ async function output(action) {
   } else {
     const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));
     try {
-      await chrome.downloads.download({url,filename:'CleanTable.'+action});
+      await call(api.downloads,'download',{url,filename:'CleanTable.'+action});
       state(t('Download started','已开始下载'));
     } finally { setTimeout(()=>URL.revokeObjectURL(url),30000); }
   }
 }
 document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>output(b.dataset.act).catch(()=>state(words.failed)));
-chrome.storage.local.get('key').then(async ({key})=>{ if (key && await verifyLicenseKey(key)) activate(); });
+call(api.storage.local,'get','key').then(async ({key})=>{
+  if (key && await verifyLicenseKey(key)) activate();
+}).catch(()=>{ /* Scanning remains available without local storage. */ });
 scan();

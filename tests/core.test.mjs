@@ -141,6 +141,36 @@ test('build rejects unsafe scripts, private keys and excessive permissions',t=>{
     assert.notEqual(run().status,0);
   }
 });
+test('Firefox and default builds differ only in Gecko settings',t=>{
+  const cwd=temp(t);
+  for (const path of ['scripts','src','manifest.json','icons','_locales']) cpSync(path,join(cwd,path),{recursive:true});
+  for (const args of [[],['--firefox']]) execFileSync(process.execPath,['scripts/build.mjs',...args],{cwd});
+  assert.deepEqual(readFileSync(join(cwd,'manifest.json')),readFileSync('manifest.json'));
+  execFileSync('python3',['-c',`
+from zipfile import ZipFile
+from pathlib import Path
+import json
+files = ['manifest.json', 'icons/icon128.png', 'icons/icon16.png', 'icons/icon32.png', 'icons/icon48.png',
+         '_locales/en/messages.json', '_locales/zh_CN/messages.json', 'src/content/scanner.js',
+         'src/core/exporters.js', 'src/core/json_flattener.js', 'src/core/license.js', 'src/core/pii_masker.js',
+         'src/core/table_extractor.js', 'src/core/xlsx_writer.js', 'src/core/zip.js',
+         'src/popup/popup.css', 'src/popup/popup.html', 'src/popup/popup.js']
+with ZipFile('dist/cleantable-mv3.zip') as default, ZipFile('dist/cleantable-firefox.zip') as firefox:
+    assert default.namelist() == firefox.namelist() == files
+    for name in files[1:]:
+        assert default.read(name) == firefox.read(name) == Path(name).read_bytes()
+    assert default.read('manifest.json') == Path('manifest.json').read_bytes()
+    manifest = json.loads(default.read('manifest.json'))
+    assert manifest['version'] == '1.0.1' and manifest['manifest_version'] == 3
+    assert manifest['permissions'] == ['activeTab','scripting','storage','downloads']
+    assert 'browser_specific_settings' not in manifest
+    manifest['browser_specific_settings'] = {'gecko': {
+        'id':'cleantable@wuzhu.dev', 'strict_min_version':'140.0',
+        'data_collection_permissions':{'required':['none']}}}
+    assert json.loads(firefox.read('manifest.json')) == manifest
+`],{cwd});
+});
+
 test('injected scanner, JSON visibility, highlight and disconnect cleanup',async t=>{
   const listeners={};
   const pre={textContent:'{"data":[{"x":1}]}',closest:()=>null,getClientRects:()=>[{}]};
@@ -167,7 +197,8 @@ test('injected scanner, JSON visibility, highlight and disconnect cleanup',async
   pre.closest=()=>pre;
   assert.equal(runInNewContext(code,globals),null);
 });
-test('popup scans, copies, combines, gates Pro, activates and exports masked data',async t=>{
+for (const mode of ['chrome','browser','callback'])
+test(mode+' popup scans, copies, combines, gates Pro, activates and exports masked data',async t=>{
   class Element {
     constructor() { this.children=[]; this.dataset={}; this.hidden=true; }
     append(...nodes) { this.children.push(...nodes); }
@@ -195,14 +226,31 @@ test('popup scans, copies, combines, gates Pro, activates and exports masked dat
     "const PUBLIC_KEY = '"+pub+"';"));
   const page=mock({rows:[row(cell('phone')),row(cell('13812341234'))]},
     {rows:[row(cell('name')),row(cell('Ada'))]});
+  let reads=0, disconnects=0, injectionError=false;
+  const messages=[];
+  function asyncApi(fn) {
+    return (...args)=>{
+      if (mode==='callback') {
+        const callback=args.pop();
+        Promise.resolve(fn(...args)).then(callback);
+        return;
+      }
+      if (mode==='browser') assert.equal(args.length,1);
+      return Promise.resolve(fn(...args));
+    };
+  }
   const globals={
     document:{querySelector:get,querySelectorAll:s=>s==='[data-act]'?actions:[],
       createElement:()=>new Element(),documentElement:{}},
-    chrome:{
-      storage:{local:{get:async()=>({}),set:async v=>saved.push(v)}},
-      tabs:{query:async()=>[{id:1}],connect:()=>({postMessage(){},disconnect(){}})},
-      scripting:{executeScript:async ({func})=>[{result:func?func(page):null}]},
-      downloads:{download:async({url,filename})=>downloads.push([filename,await (await fetch(url)).text()])}
+    chrome:{},
+    [mode==='browser'?'browser':'chrome']:{
+      storage:{local:{get:asyncApi(key=>{assert.equal(key,'key');reads++;return {};}),
+        set:asyncApi(v=>saved.push(v))}},
+      tabs:{query:asyncApi(()=>[{id:1}]),connect:()=>({
+        postMessage:m=>messages.push(m),disconnect:()=>disconnects++
+      })},
+      scripting:{executeScript:asyncApi(({func})=>injectionError ? [{error:'restricted'}] : [{result:func?func(page):null}])},
+      downloads:{download:asyncApi(async({url,filename})=>downloads.push([filename,await (await fetch(url)).text()]))}
     },
     navigator:{language:'zh-CN',clipboard:{writeText:async data=>copied.push(data)}},
     setTimeout:(fn,ms)=>{const handle=setTimeoutOriginal(fn,ms);handle.unref();return handle;}
@@ -217,6 +265,17 @@ test('popup scans, copies, combines, gates Pro, activates and exports masked dat
   await import(join(dir,'src/popup/popup.js'));
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(get('#list').children.length,2);
+  assert.equal(reads,1);
+  get('#list').children[0].onmouseenter();
+  assert.equal(messages.length,1);
+  injectionError=true;
+  await get('#refresh').onclick();
+  assert.equal(disconnects,1);
+  assert.equal(get('main').hidden,true);
+  assert.equal(get('#refresh').disabled,false);
+  injectionError=false;
+  await get('#refresh').onclick();
+  assert.equal(get('main').hidden,false);
   const second=get('#list').children[1].children[0].children[0];
   second.checked=true;
   second.onchange();
