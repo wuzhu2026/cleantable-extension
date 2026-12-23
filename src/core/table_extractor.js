@@ -42,13 +42,22 @@ export function extractTables(root = document, targets = globalThis.__ctTargets 
     for (const node of path) visibility.set(node,shown);
     return shown;
   };
-  function content(el, skipSr = true) {
+  function content(el, skipSr = true, links) {
     if (!el.childNodes) return el.textContent ?? el.innerText ?? '';
     return Array.from(el.childNodes, n => {
       if (n.nodeType === 3) return n.nodeValue;
       const tag = n.tagName?.toUpperCase();
       if (n.nodeType !== 1 || !visible(n) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|TABLE)$/.test(tag)) return '';
       if (skipSr && isSrOnly(n.ownerDocument?.defaultView?.getComputedStyle(n) ?? n.style)) return '';
+      if (links && tag === 'A') {
+        const href = attr(n,'href');
+        if (href?.trim()) {
+          try {
+            const url = new URL(href,n.baseURI ?? root.baseURI);
+            if (/^https?:$/.test(url.protocol)) links.add(url.href);
+          } catch { /* Ignore malformed links, keep their text. */ }
+        }
+      }
       if (tag === 'BR') return ' ';
       if (tag === 'INPUT') {
         const type = (n.type ?? '').toLowerCase();
@@ -62,7 +71,7 @@ export function extractTables(root = document, targets = globalThis.__ctTargets 
         const val = opts.length ? opts.join(', ') : (n.value ?? '');
         return val ? ' '+val+' ' : '';
       }
-      return /^(DIV|P|LI)$/.test(tag) ? ' '+content(n, skipSr)+' ' : content(n, skipSr);
+      return /^(DIV|P|LI)$/.test(tag) ? ' '+content(n, skipSr, links)+' ' : content(n, skipSr, links);
     }).join('');
   }
   const tables = all(root, selector, true).filter(visible);
@@ -99,6 +108,7 @@ export function extractTables(root = document, targets = globalThis.__ctTargets 
     if (pairs.has(table)) lines.push(...getRows(pairs.get(table)).filter(x => !isHead(x)));
     if (!lines.length) continue;
     const grid = lines.map(() => []), merges = [];
+    const links = {};
     let width = 0;
     lines.forEach(({row,cells},r) => {
       let c = 0;
@@ -114,7 +124,9 @@ export function extractTables(root = document, targets = globalThis.__ctTargets 
         h = Math.min(lines.length-r,Math.max(1,h || 1));
         while (grid[r].slice(c,c+w).some(value=>value !== undefined)) c++;
         for (let i=r;i<r+h;i++) for (let j=c;j<c+w;j++) grid[i][j]='';
-        grid[r][c] = clean(content(cell, true)) || clean(content(cell, false));
+        const urls = new Set();
+        grid[r][c] = clean(content(cell, true, urls)) || clean(content(cell, false, urls));
+        if (urls.size) (links[c] ??= {})[r] = [...urls].join('\n');
         if (w*h > 1) merges.push({r1:r,c1:c,r2:r+h-1,c2:c+w-1});
         c += w;
         width = Math.max(width,c);
@@ -126,8 +138,44 @@ export function extractTables(root = document, targets = globalThis.__ctTargets 
     const id = result.length;
     targets[id] = table;
     const title = clean(attr(table,'aria-label') || (table.caption && content(table.caption)) || table.id) || 'Table '+(id+1);
-    result.push({id,sourceType:table.tagName?.toUpperCase()==='TABLE' || table.rows ? 'table':'aria',
+    const hasHeader = head.length || pairs.has(table) || lines[0].cells.some(cell =>
+      cell.tagName === 'TH' || attr(cell,'role') === 'columnheader');
+    result.push({id,...(Object.keys(links).length ? {links,hasHeader:!!hasHeader} : {}),
+      sourceType:table.tagName?.toUpperCase()==='TABLE' || table.rows ? 'table':'aria',
       title,rowCount:rows.length,colCount:width,headers,rows,merges});
   }
   return result;
+}
+
+// Project the same scan for preview and export. Link coordinates include row zero.
+export function withLinkColumns(table) {
+  const {links,hasHeader,headers,rows,merges} = table;
+  if (!links) return table;
+  const columns = new Set(Object.keys(links).map(Number).filter(c=>
+    !hasHeader || Object.keys(links[c]).some(r=>r !== '0')));
+  if (!columns.size) return table;
+
+  const names = [], positions = [], urlColumns = [];
+  headers.forEach((name,c)=>{
+    positions[c] = names.length;
+    const label = hasHeader ? name : String(c+1);
+    names.push(label);
+    if (columns.has(c)) {
+      urlColumns.push(names.length);
+      names.push((label || c+1)+' (URL)');
+    }
+  });
+  const expand = (row,r) => {
+    const values = Array(names.length).fill('');
+    row.forEach((value,c)=>values[positions[c]]=value);
+    for (const c of columns) values[positions[c]+1]=links[c][r] ?? '';
+    return values;
+  };
+  const data = rows.map((row,i)=>expand(row,i+1));
+  if (!hasHeader) data.unshift(expand(headers,0));
+  const offset = hasHeader ? 0 : 1;
+  // A horizontal merge crossing an inserted URL would hide that value.
+  const spans = merges.filter(m=>positions[m.c2]-positions[m.c1] === m.c2-m.c1)
+    .map(m=>({r1:m.r1+offset,r2:m.r2+offset,c1:positions[m.c1],c2:positions[m.c2]}));
+  return {...table,headers:names,rows:data,colCount:names.length,rowCount:data.length,merges:spans,urlColumns};
 }

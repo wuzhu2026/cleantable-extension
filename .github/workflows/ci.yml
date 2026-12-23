@@ -28,7 +28,7 @@ jobs:
           npm run build
           test -s "$archive"
           unzip -t "$archive"
-          unzip -p "$archive" manifest.json | jq -e '.version == "1.0.1"'
+          unzip -p "$archive" manifest.json | jq -e '.version == "1.1.0"'
           cmp "$archive" "$RUNNER_TEMP/release.zip"
       - name: Rebuild and verify Firefox archive
         run: |
@@ -37,5 +37,5 @@ jobs:
           npm run build -- --firefox
           test -s "$archive"
           unzip -t "$archive"
-          unzip -p "$archive" manifest.json | jq -e '.version == "1.0.1"'
+          unzip -p "$archive" manifest.json | jq -e '.version == "1.1.0"'
           cmp "$archive" "$RUNNER_TEMP/firefox.zip"

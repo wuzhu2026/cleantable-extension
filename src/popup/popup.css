@@ -31,7 +31,8 @@ th{position:sticky;top:0;background:var(--soft)}
 td{border-top:1px solid var(--line)}
 pre{font-size:11px;margin:8px}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
-.actions button:last-child{grid-column:span 2}
+.links{margin-top:9px}
+td{white-space:pre}
 section{padding:10px;background:var(--soft);margin-bottom:8px}
 form{margin-top:6px}
 #key{cursor:text}

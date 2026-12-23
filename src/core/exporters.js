@@ -1,6 +1,7 @@
-export function toCsv(headers,rows,{bom=true,delimiter=','}={}) {
+export function toCsv(headers,rows,{bom=true,delimiter=',',protectFormulas=false}={}) {
   const line = row => row.map(v=>{
-    const s = String(v ?? '');
+    let s = String(v ?? '');
+    if (protectFormulas && /^\s*[=+@-]/.test(s)) s = "'" + s;
     return s.includes(delimiter) || /["\r\n]/.test(s) ? '"'+s.replaceAll('"','""')+'"' : s;
   }).join(delimiter);
   return (bom ? '\uFEFF':'')+[line(headers),...rows.map(line)].join('\r\n');

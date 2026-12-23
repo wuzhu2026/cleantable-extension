@@ -4,7 +4,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {mkdtempSync,writeFileSync,readFileSync,rmSync,cpSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {extractTables} from '../src/core/table_extractor.js';
+import {extractTables,withLinkColumns} from '../src/core/table_extractor.js';
 import {flattenJson} from '../src/core/json_flattener.js';
 import {scanPiiColumns,maskTable} from '../src/core/pii_masker.js';
 import {toCsv,toMarkdown,toSql} from '../src/core/exporters.js';
@@ -16,6 +16,41 @@ function temp(t) {
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   return dir;
 }
+const th=textContent=>({tagName:'TH',textContent});
+const anchor=(href,textContent='')=>({nodeType:1,tagName:'A',textContent,
+  baseURI:'https://site.test/list/index',getAttribute:key=>key==='href'?href:null});
+
+test('link columns retain sparse rows, order, URL components and v1.0.1 bytes',()=>{
+  const first='https://site.test/item?a=1#frag', second='http://other.test/a,b|c';
+  const links={childNodes:[anchor('../item?a=1#frag','=A'),anchor(first),anchor(second),
+    {...anchor('/secret'),hidden:true}]};
+  const invalid={childNodes:['javascript:1','mailto:a','tel:1','data:,a','ftp://x','http://[',' ']
+    .map(href=>anchor(href))};
+  const [raw]=extractTables(mock({rows:[
+    row(th('Name'),th('Other'),th('')),row(),row(links,invalid,cell('x')),
+    row(cell('B'),cell('y'),{childNodes:[anchor('#end','Z')]}),row(cell(''))]}));
+  const {headers,rows}=withLinkColumns(raw);
+  assert.deepEqual(headers,['Name','Name (URL)','Other','','3 (URL)']);
+  const blank=['','','','',''];
+  assert.deepEqual(rows,[blank,['=A',first+'\n'+second,'','x',''],
+    ['B','','y','Z','https://site.test/list/index#end'],blank]);
+  assert.equal(toCsv(headers,rows,{protectFormulas:true}),
+    `\ufeffName,Name (URL),Other,,3 (URL)\r\n,,,,\r\n'=A,"${first}\n${second}",,x,\r\nB,,y,Z,https://site.test/list/index#end\r\n,,,,`);
+  assert.ok(toCsv(headers,rows,{delimiter:'\t',protectFormulas:true}).includes(`'=A\t"${first}\n${second}"\t\tx\t`));
+  assert.ok(toMarkdown(headers,rows).includes(first+'<br>http://other.test/a,b\\|c'));
+  assert.equal(toCsv(raw.headers,raw.rows),'\ufeffName,Other,\r\n,,\r\n=A,,x\r\nB,y,Z\r\n,,');
+  assert.equal(toCsv(raw.headers,raw.rows,{delimiter:'\t',bom:false}),'Name\tOther\t\r\n\t\t\r\n=A\t\tx\r\nB\ty\tZ\r\n\t\t');
+  assert.equal(toMarkdown(raw.headers,raw.rows),'| Name | Other |  |\n| --- | --- | --- |\n|  |  |  |\n| =A |  | x |\n| B | y | Z |\n|  |  |  |');
+});
+
+test('headerless links retain first row and shift rowspan coordinates',()=>{
+  const [raw]=extractTables(mock({rows:[row({...cell('',1,2),childNodes:[anchor('./a','A')]},cell('1')),row(cell('2'))]}));
+  const table=withLinkColumns(raw);
+  assert.deepEqual(table.headers,['1','1 (URL)','2']);
+  assert.deepEqual(table.rows,[['A','https://site.test/list/a','1'],['','','2']]);
+  assert.deepEqual(table.merges,[{r1:1,r2:2,c1:0,c2:0}]);
+});
+
 test('financial matrix, multiple headers, offsets and rectangular rows',()=>{
   const [table]=extractTables(mock(financial));
   assert.deepEqual(table.headers,['部门','收入','','总额']);
@@ -161,7 +196,7 @@ with ZipFile('dist/cleantable-mv3.zip') as default, ZipFile('dist/cleantable-fir
         assert default.read(name) == firefox.read(name) == Path(name).read_bytes()
     assert default.read('manifest.json') == Path('manifest.json').read_bytes()
     manifest = json.loads(default.read('manifest.json'))
-    assert manifest['version'] == '1.0.1' and manifest['manifest_version'] == 3
+    assert manifest['version'] == '1.1.0' and manifest['manifest_version'] == 3
     assert manifest['permissions'] == ['activeTab','scripting','storage','downloads']
     assert 'browser_specific_settings' not in manifest
     manifest['browser_specific_settings'] = {'gecko': {
@@ -210,7 +245,7 @@ test(mode+' popup scans, copies, combines, gates Pro, activates and exports mask
     if (!els.has(s)) els.set(s,new Element());
     return els.get(s);
   };
-  const actions=['csv','md','copyMd','copyTsv','sql','copySql','xlsx'].map(act=>{
+  const actions=['csv','md','copyMd','copyTsv','sql','copySql','xlsx','json'].map(act=>{
     const button=get('[data-act="'+act+'"]');
     button.dataset.act=act;
     return button;
@@ -225,7 +260,7 @@ test(mode+' popup scans, copies, combines, gates Pro, activates and exports mask
   writeFileSync(join(dir,'src/core/license.js'),source.replace(/const PUBLIC_KEY = '[^']+';/,
     "const PUBLIC_KEY = '"+pub+"';"));
   const page=mock({rows:[row(cell('phone')),row(cell('13812341234'))]},
-    {rows:[row(cell('name')),row(cell('Ada'))]});
+    {rows:[row(th('name')),row({childNodes:[anchor('/ada','Ada')]})]});
   let reads=0, disconnects=0, injectionError=false;
   const messages=[];
   function asyncApi(fn) {
@@ -300,6 +335,20 @@ test(mode+' popup scans, copies, combines, gates Pro, activates and exports mask
   await actions[6].onclick();
   assert.equal(downloads[1][0],'CleanTable.xlsx');
   assert.ok(downloads[1][1].includes('xl/worksheets/sheet2.xml'));
+  get('#mask').checked=false;
+  get('#links').checked=true;
+  get('#links').onchange();
+  const sample=get('#sample').children[0].children.map(tr=>tr.children.map(td=>td.textContent));
+  assert.deepEqual(sample,[['name','name (URL)'],['Ada','https://site.test/ada']]);
+  await actions[7].onclick();
+  assert.deepEqual(JSON.parse(downloads[2][1]),{headers:['phone',...sample[0]],
+    rows:[['13812341234','',''],['',...sample[1]]]});
+  await actions[3].onclick();
+  assert.equal(copied.at(-1),'phone\tname\tname (URL)\r\n13812341234\t\t\r\n\tAda\thttps://site.test/ada');
+  get('#links').checked=false;
+  get('#links').onchange();
+  await actions[3].onclick();
+  assert.equal(copied.at(-1),copied[0]);
 });
 
 test('Shadow DOM traversal, sr-only/noscript/svg filtering and form controls',()=>{

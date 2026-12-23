@@ -4,11 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 
-const EXT_DIR = '/Users/ll/workspace/wuzhu/workspace/projects/cleantable-extension';
-const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const EXT_DIR = path.resolve(import.meta.dirname, '..');
+const CHROME_BIN = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9239;
 
-const { extractTables } = await import(path.join(EXT_DIR, 'src/core/table_extractor.js'));
+const { extractTables, withLinkColumns } = await import(path.join(EXT_DIR, 'src/core/table_extractor.js'));
 const { flattenJson } = await import(path.join(EXT_DIR, 'src/core/json_flattener.js'));
 const { toCsv, toSql, toMarkdown } = await import(path.join(EXT_DIR, 'src/core/exporters.js'));
 const { writeXlsx } = await import(path.join(EXT_DIR, 'src/core/xlsx_writer.js'));
@@ -50,6 +50,10 @@ const tortureHtml = `<!doctype html>
   .vis-collapse { visibility: collapse; }
 </style>
 </head><body>
+  <table id="links"><tr><th>Name</th></tr>
+    <tr><td><a href="/item?a=1#frag">Item</a><a hidden href="/hidden">Hidden</a></td></tr>
+    <tr><td></td></tr>
+  </table>
   <h2>1. Shadow DOM Table</h2>
   <div id="shadow-host"></div>
 
@@ -208,7 +212,12 @@ try {
       const scanRes = await cdp.send('Runtime.evaluate', { expression: scannerEvalSrc, returnByValue: true });
       const { raw, diag } = scanRes.result?.value ?? {};
       const extRes = await cdp.send('Runtime.evaluate', { expression: extractEvalSrc, returnByValue: true });
-      const tables = extRes.result?.value ?? [];
+      const tables = (extRes.result?.value ?? []).map(withLinkColumns);
+      if (t.url.endsWith('/torture.html')) {
+        const links = tables.find(table=>table.title==='links');
+        if (links?.headers[1] !== 'Name (URL)' || links.rows[0][1] !== new URL('/item?a=1#frag',t.url).href ||
+            links.rows[1][1] !== '') throw Error('Link column mismatch');
+      }
 
       let jsonTable = null;
       let jsonError = null;

@@ -1,4 +1,4 @@
-import { extractTables } from '../core/table_extractor.js';
+import { extractTables, withLinkColumns } from '../core/table_extractor.js';
 import { flattenJson } from '../core/json_flattener.js';
 import { scanPiiColumns, maskTable } from '../core/pii_masker.js';
 import { toCsv, toSql, toMarkdown } from '../core/exporters.js';
@@ -26,6 +26,7 @@ document.documentElement.lang = zh ? 'zh-CN':'en';
 const t = (en,cn)=>zh ? cn:en;
 const words = {
   activate:t('Activate Pro offline','离线激活 Pro'), verify:t('Activate','激活'),
+  links:t('Include link URLs','附带链接列'),
   mask:t('Mask sensitive data','敏感信息脱敏'), local:t('On device only · No uploads','仅在本机处理 · 不上传数据'),
   copy:t('Copy','复制'), preview:t('Preview','预览'), refresh:t('Scan again','重新扫描'),
   empty:t('No visible tables or JSON found.','未找到可见表格或 JSON。'),
@@ -38,7 +39,7 @@ $('[data-act="copyTsv"]').textContent=words.copy+' TSV';
 $('[data-act="copySql"] span').textContent=words.copy;
 $('#refresh').title=words.refresh;
 const state = text=>$('#state').textContent=text;
-let tables=[], current, port, pro=false, sqlView=false;
+let sources=[], tables=[], current, port, pro=false, sqlView=false;
 const selected = ()=>tables.filter(table=>table.checked);
 function element(tag,text) {
   const el=document.createElement(tag);
@@ -97,14 +98,18 @@ function preview() {
     (chosen.length>1 ? tab.title+' / ':'')+(c.header || '#'+(c.index+1))+' × '+c.count));
   $('#pii').textContent=notes.length ? t('Sensitive columns · ','敏感列 · ')+notes.join(', ') : '';
 }
-function renderList() {
+function renderList(reset=false) {
+  const previous=current?.id;
+  const checked=new Set(selected().map(tab=>tab.id));
+  tables=$('#links').checked ? sources.map(withLinkColumns) : sources;
+
   const list=$('#list');
   list.replaceChildren();
   const primary=tables.reduce((best,tab)=>
     (!best || tab.rows.length*tab.headers.length > best.rows.length*best.headers.length) ? tab : best, null);
-  current=primary;
+  current=reset ? primary : tables.find(tab=>tab.id===previous);
   tables.forEach(tab=>{
-    tab.checked=tab===primary;
+    tab.checked=reset ? tab===primary : checked.has(tab.id);
     tab.pii=scanPiiColumns(tab.headers,tab.rows);
     const item=element('div'), label=element('label'), input=element('input');
     item.className='item';
@@ -143,17 +148,17 @@ async function scan() {
     if (raw.error) throw raw.error;
     const [found]=await call(api.scripting,'executeScript',{target,func:extractTables});
     if (found.error) throw found.error;
-    tables=found.result;
+    sources=found.result;
     if (raw.result) {
       try {
         const data=flattenJson(raw.result);
-        if (data.headers.length) tables.push({...data,id:'json'});
+        if (data.headers.length) sources.push({...data,id:'json'});
       } catch { /* A plain text response can also use pre. */ }
     }
     port=api.tabs.connect(tab.id,{name:'cleantable'});
-    state(tables.length ? t('Sources · ','数据源 · ')+tables.length : words.empty);
-    $('main').hidden=!tables.length;
-    renderList();
+    state(sources.length ? t('Sources · ','数据源 · ')+sources.length : words.empty);
+    $('main').hidden=!sources.length;
+    renderList(true);
   } catch { state(words.blocked); }
   finally { $('#refresh').disabled=false; }
 }
@@ -161,24 +166,37 @@ $('#refresh').onclick=scan;
 $('#view').onclick=()=>{sqlView=!sqlView;preview();};
 $('#dialect').onchange=()=>{sqlView=true;preview();};
 $('#mask').onchange=preview;
+$('#links').onchange=()=>renderList();
 
 // Match repeated labels by occurrence so duplicate headers never discard values.
 function combine(sheets) {
   const headers=[], keys=new Map(), rows=[];
   const indices=sheets.map(sheet=>{
-    const seen=new Map();
-    return sheet.headers.map(h=>{
+    const seen=new Map(), columns=[], urls=new Set(sheet.urlColumns);
+    sheet.headers.forEach((h,i)=>{
+      if (urls.has(i)) {
+        const parent=columns.at(-1);
+        parent.url ??= {name:h};
+        columns.push(parent.url);
+        return;
+      }
       const nth=seen.get(h) || 0;
       seen.set(h,nth+1);
       const key=JSON.stringify([h,nth]);
-      if (!keys.has(key)) keys.set(key,headers.push(h)-1);
-      return keys.get(key);
+      if (!keys.has(key)) keys.set(key,{name:h});
+      columns.push(keys.get(key));
     });
+    return columns;
   });
+  // A later sheet may be the first to supply links for a shared column.
+  for (const column of keys.values()) {
+    column.index=headers.push(column.name)-1;
+    if (column.url) column.url.index=headers.push(column.url.name)-1;
+  }
   sheets.forEach((sheet,i)=>{
     for (const row of sheet.rows) {
       const values=Array(headers.length).fill('');
-      row.forEach((v,j)=>values[indices[i][j]]=v);
+      row.forEach((v,j)=>values[indices[i][j].index]=v);
       rows.push(values);
     }
   });
@@ -206,7 +224,10 @@ async function output(action) {
     toMarkdown(s.headers,s.rows)).join('\n\n');
   else {
     const {headers,rows}=combine(sheets);
-    data=toCsv(headers,rows,action==='csv' ? {} : {bom:false,delimiter:'\t'});
+    // A matrix preserves duplicate and blank header labels.
+    data=action==='json' ? JSON.stringify({headers,rows},null,2) :
+      toCsv(headers,rows,{protectFormulas:$('#links').checked,bom:action==='csv',
+        delimiter:action==='csv' ? ',' : '\t'});
   }
   if (action.startsWith('copy')) {
     await navigator.clipboard.writeText(data);
