@@ -1,5 +1,49 @@
 # CleanTable
 
+> 100% local, zero-dependency Manifest V3 browser extension for Chrome, Edge, and Firefox. Export HTML tables, ARIA grids, and nested JSON to clean CSV, Markdown, native `.xlsx` (merged cells preserved), or SQL — **with zero `<all_urls>` host permissions, zero cloud servers, and zero telemetry**.
+
+- **Landing page:** https://wuzhu2026.github.io/cleantable/
+- **Privacy policy:** [PRIVACY.md](PRIVACY.md)
+
+## Why CleanTable
+
+Many web table exporters ask for broad *"read and change all your data on all websites"* permissions, send page contents to remote servers, or break on `colspan`/`rowspan` merged cells. CleanTable takes the opposite approach:
+
+- **Minimal permissions only:** `activeTab`, `scripting`, `storage`, and `downloads` — no persistent host permissions, no background service worker, no network calls.
+- **Zero-dependency & reproducible:** pure ES modules, zero `npm install`, auditable build script that rejects extra permissions, remote URLs, dynamic code execution, and private key markers.
+- **Free unlimited exports:** UTF-8 BOM CSV (opens cleanly in Excel), Markdown (download or copy), and TSV (copy), with no row caps.
+- **Pro offline exports:** multi-sheet native `.xlsx` (preserving `colspan`/`rowspan` merged cells and storing formula-like text safely as strings), PostgreSQL / MySQL / SQLite DDL + batched `INSERT`s, and local pattern-based PII masking. Verified locally via Ed25519 signature — no license server.
+- **Smart table & JSON detection:** handles HTML tables, nested JSON (`items`, `records`, `rows`, `data`, `results`, `list`), Shadow DOM, and skips hidden nodes. Automatically follows browser language (English / Chinese) and light/dark theme.
+
+## Known Boundaries
+
+Scans only rendered content in the current main document (cannot fetch unloaded rows from virtualized grids, other pagination pages, or restricted browser pages). CSV/TSV preserve raw cell text; import untrusted files as text to prevent spreadsheet formula evaluation.
+
+## Load Locally
+
+1. Open `chrome://extensions` (Chrome) or `edge://extensions` (Edge) and enable **Developer mode**.
+2. Click **Load unpacked** and select this repository root (or an extracted `dist/cleantable-mv3.zip`).
+3. Open any page containing tables or raw JSON, click the CleanTable icon, hover to highlight sources, check one or more tables, and preview or export.
+4. For a local demo, open `tests/fixture.html` (enable *Allow access to file URLs* on the extension details page).
+
+## Test & Build
+
+Requires Node.js 24 and Python 3 stdlib (no `npm install`):
+
+```sh
+node scripts/icons.mjs
+npm test
+node --test tests/core.test.mjs
+node scripts/build.mjs
+node tests/workbook.mjs dist/validation.xlsx
+python3 tests/verify_xlsx.py dist/validation.xlsx
+python3 -m zipfile -l dist/cleantable-mv3.zip
+```
+
+---
+
+## 中文说明
+
 Chrome / Edge 的本地 MV3 扩展。无需安装 npm 依赖，无远程资源、后台服务或遥测。弹窗随浏览器语言显示中文或英文，跟随系统明暗模式。
 
 ## 加载与使用
