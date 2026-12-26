@@ -3,6 +3,7 @@
 > 100% local, zero-dependency Manifest V3 browser extension for Chrome, Edge, and Firefox. Export HTML tables, ARIA grids, and nested JSON to clean CSV, Markdown, native `.xlsx` (merged cells preserved), or SQL — **with zero `<all_urls>` host permissions, zero cloud servers, and zero telemetry**.
 
 - **Landing page:** https://wuzhu2026.github.io/cleantable/
+- **Direct download (Chrome/Edge & Firefox ZIP, SHA-256 verified):** https://github.com/wuzhu2026/cleantable-extension/releases/tag/v1.0.1
 - **Privacy policy:** [PRIVACY.md](PRIVACY.md)
 
 ## Why CleanTable
