@@ -4,7 +4,7 @@
 
 - **Microsoft Edge Add-ons (Live):** https://microsoftedge.microsoft.com/addons/detail/pbdofnkenoholgpflbnbodopdmknapdp
 - **Landing page:** https://wuzhu2026.github.io/cleantable/
-- **[Releases](https://github.com/wuzhu2026/cleantable-extension/releases) — latest published release: v1.0.1** · [Download stable Chrome/Edge and Firefox ZIPs](https://github.com/wuzhu2026/cleantable-extension/releases/tag/v1.0.1)
+- **[Releases](https://github.com/wuzhu2026/cleantable-extension/releases) — latest published release: v1.1.0** · [Download Chrome/Edge and Firefox ZIPs (SHA-256 verified)](https://github.com/wuzhu2026/cleantable-extension/releases/tag/v1.1.0)
 - **Privacy policy:** [PRIVACY.md](PRIVACY.md)
 
 ## Why CleanTable
@@ -27,7 +27,7 @@ Many web table exporters ask for broad *"read and change all your data on all we
 | Local build artifact | ZIP bytes | Files | Plain JS lines |
 | --- | ---: | ---: | ---: |
 | `dist/cleantable-mv3.zip` (Chrome/Edge) | 42,018 | 18 | 723 |
-| `dist/cleantable-firefox.zip` (Firefox) | 42,308 | 18 | 723 |
+| `dist/cleantable-firefox.zip` (Firefox) | 42,374 | 18 | 723 |
 
 Counts cover each archive separately. JS lines count newline characters across all packaged `.js` files, including the XLSX/ZIP writer and Ed25519 verifier (`unzip -p "$zip" '*.js' | wc -l`).
 
