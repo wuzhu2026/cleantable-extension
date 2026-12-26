@@ -201,7 +201,8 @@ with ZipFile('dist/cleantable-mv3.zip') as default, ZipFile('dist/cleantable-fir
     assert 'browser_specific_settings' not in manifest
     manifest['browser_specific_settings'] = {'gecko': {
         'id':'cleantable@wuzhu.dev', 'strict_min_version':'140.0',
-        'data_collection_permissions':{'required':['none']}}}
+        'data_collection_permissions':{'required':['none']}},
+        'gecko_android':{'strict_min_version':'142.0'}}
     assert json.loads(firefox.read('manifest.json')) == manifest
 `],{cwd});
 });

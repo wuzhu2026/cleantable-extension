@@ -28,11 +28,14 @@ for (const path of ['manifest.json','icons','_locales','src']) collect(path);
 const manifest=JSON.parse(files[0][1]);
 const firefox=process.argv.includes('--firefox');
 if (firefox) {
-  manifest.browser_specific_settings={gecko:{
-    id:'cleantable@wuzhu.dev',
-    strict_min_version:'140.0',
-    data_collection_permissions:{required:['none']}
-  }};
+  manifest.browser_specific_settings={
+    gecko:{
+      id:'cleantable@wuzhu.dev',
+      strict_min_version:'140.0',
+      data_collection_permissions:{required:['none']}
+    },
+    gecko_android:{strict_min_version:'142.0'}
+  };
   files[0][1]=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
 }
 const allowed=['activeTab','scripting','storage','downloads'];
