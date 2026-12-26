@@ -11,7 +11,7 @@
 Many web table exporters ask for broad *"read and change all your data on all websites"* permissions, send page contents to remote servers, or break on `colspan`/`rowspan` merged cells. CleanTable takes the opposite approach:
 
 - **Minimal permissions only:** `activeTab`, `scripting`, `storage`, and `downloads` — no persistent host permissions, no background service worker, no network calls.
-- **Zero-dependency & reproducible:** pure ES modules, zero `npm install`, auditable build script that rejects extra permissions, remote URLs, dynamic code execution, and private key markers.
+- **Zero-dependency & auditable:** pure ES modules, zero `npm install`, no bundler, no minification — the entire shipped `v1.0.1` package is **~38 KB / 18 files / 653 lines of plain readable JS** (including the native `.xlsx`/ZIP writer and Ed25519 verifier), built by a script that rejects extra permissions, remote URLs, dynamic code execution, and private key markers.
 - **Free unlimited exports:** UTF-8 BOM CSV (opens cleanly in Excel), Markdown (download or copy), and TSV (copy), with no row caps.
 - **Pro offline exports:** multi-sheet native `.xlsx` (preserving `colspan`/`rowspan` merged cells and storing formula-like text safely as strings), PostgreSQL / MySQL / SQLite DDL + batched `INSERT`s, and local pattern-based PII masking. Verified locally via Ed25519 signature — no license server.
 - **Smart table & JSON detection:** handles HTML tables, nested JSON (`items`, `records`, `rows`, `data`, `results`, `list`), Shadow DOM, and skips hidden nodes. Automatically follows browser language (English / Chinese) and light/dark theme.
