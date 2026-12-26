@@ -56,6 +56,10 @@ python3 tests/verify_xlsx.py dist/validation.xlsx
 python3 -m zipfile -l dist/cleantable-mv3.zip
 ```
 
+## License
+
+[MIT License](LICENSE). Source code is fully open and auditable; official store builds include an optional offline Ed25519 Pro license key to support ongoing maintenance.
+
 ---
 
 ## 中文说明
