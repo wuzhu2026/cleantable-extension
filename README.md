@@ -8,6 +8,8 @@
 - **[Releases](https://github.com/wuzhu2026/cleantable-extension/releases) — latest published release: v1.1.0** · [Download Chrome/Edge and Firefox ZIPs (SHA-256 verified)](https://github.com/wuzhu2026/cleantable-extension/releases/tag/v1.1.0)
 - **Privacy policy:** [PRIVACY.md](PRIVACY.md)
 
+![CleanTable preview: export complex web tables and nested JSON into clean CSV, Excel, Markdown, and SQL locally](store-listing/screenshot-1-hero.png)
+
 ## Why CleanTable
 
 Many web table exporters ask for broad *"read and change all your data on all websites"* permissions, send page contents to remote servers, or break on `colspan`/`rowspan` merged cells. CleanTable takes the opposite approach:
